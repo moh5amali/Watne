@@ -5,6 +5,7 @@ import {
   EyeOff,
   RotateCcw,
   Search,
+  Share2,
   Star,
   Trash2,
   X,
@@ -20,6 +21,7 @@ import type {
 } from '../types/question';
 import { normalizeArabicText } from '../utils/bankLogic';
 import { countAnsweredInIds } from '../utils/progressStorage';
+import { DataTransferModal } from './DataTransferModal';
 import { QuestionCard } from './QuestionCard';
 
 interface StarredWorkspaceProps {
@@ -33,6 +35,8 @@ interface StarredWorkspaceProps {
   onToggleStar: (questionId: string, repeatGroup?: DuplicateGroup) => void;
   onRestoreStars: (ids: string[]) => void;
   onClearAllStars: () => void;
+  validQuestionIds: Set<string>;
+  onImportData: (starredIds: string[], selectedAnswers: Record<string, OptionLetter>) => void;
   onBackToAxes: () => void;
 }
 
@@ -56,6 +60,8 @@ export function StarredWorkspace({
   onToggleStar,
   onRestoreStars,
   onClearAllStars,
+  validQuestionIds,
+  onImportData,
   onBackToAxes,
 }: StarredWorkspaceProps) {
   const [axisFilter, setAxisFilter] = useState<'all' | AxisId>('all');
@@ -65,6 +71,7 @@ export function StarredWorkspace({
   const [visibleCount, setVisibleCount] = useState(PAGE_BATCH_SIZE);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
   const [confirmClearProgress, setConfirmClearProgress] = useState(false);
+  const [isTransferOpen, setIsTransferOpen] = useState(false);
   const [lastRemoved, setLastRemoved] = useState<{
     ids: string[];
     previewText: string;
@@ -222,44 +229,55 @@ export function StarredWorkspace({
             <span>العودة إلى المحاور</span>
           </button>
 
-          {starredEntries.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2">
-              {!confirmClearAll ? (
-                <button
-                  type="button"
-                  onClick={() => setConfirmClearAll(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#b5c1bb] bg-[#e9eeeb] text-xs font-bold text-slate-800 hover:border-rose-400 hover:bg-rose-50 hover:text-rose-800 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>مسح القائمة</span>
-                </button>
-              ) : (
-                <div className="inline-flex flex-wrap items-center gap-2 rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs">
-                  <span className="font-semibold text-rose-950">
-                    إزالة جميع الأسئلة المميزة ({starredEntries.length})؟
-                  </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setIsTransferOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-teal-700 bg-[#dff0ec] text-xs font-bold text-teal-900 hover:bg-teal-700 hover:text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>نقل البيانات لغيت هوب</span>
+            </button>
+
+            {starredEntries.length > 0 && (
+              <>
+                {!confirmClearAll ? (
                   <button
                     type="button"
-                    onClick={() => {
-                      onClearAllStars();
-                      setConfirmClearAll(false);
-                      setLastRemoved(null);
-                    }}
-                    className="px-2.5 py-1 rounded bg-rose-700 text-white font-bold hover:bg-rose-800 cursor-pointer whitespace-nowrap"
+                    onClick={() => setConfirmClearAll(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#b5c1bb] bg-[#e9eeeb] text-xs font-bold text-slate-800 hover:border-rose-400 hover:bg-rose-50 hover:text-rose-800 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                   >
-                    تأكيد المسح
+                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>مسح القائمة</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmClearAll(false)}
-                    className="px-2.5 py-1 rounded border border-rose-300 bg-white text-slate-800 font-semibold hover:bg-slate-50 cursor-pointer whitespace-nowrap"
-                  >
-                    إلغاء
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
+                ) : (
+                  <div className="inline-flex flex-wrap items-center gap-2 rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs">
+                    <span className="font-semibold text-rose-950">
+                      إزالة جميع الأسئلة المميزة ({starredEntries.length})؟
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClearAllStars();
+                        setConfirmClearAll(false);
+                        setLastRemoved(null);
+                      }}
+                      className="px-2.5 py-1 rounded bg-rose-700 text-white font-bold hover:bg-rose-800 cursor-pointer whitespace-nowrap"
+                    >
+                      تأكيد المسح
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClearAll(false)}
+                      className="px-2.5 py-1 rounded border border-rose-300 bg-white text-slate-800 font-semibold hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+                    >
+                      إلغاء
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
         </div>
 
         <div className="space-y-2">
@@ -578,6 +596,15 @@ export function StarredWorkspace({
           </div>
         </div>
       )}
+
+      <DataTransferModal
+        isOpen={isTransferOpen}
+        onClose={() => setIsTransferOpen(false)}
+        starredIdList={starredIdList}
+        selectedAnswers={selectedAnswers}
+        validQuestionIds={validQuestionIds}
+        onImportData={onImportData}
+      />
     </div>
   );
 }

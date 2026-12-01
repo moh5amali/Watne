@@ -1,46 +1,25 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { DEFAULT_STARRED_QUESTION_IDS } from '../data/defaultStarred';
 import type { DuplicateGroup } from '../types/question';
-
-const STORAGE_KEY = 'dental_bank_starred_questions_v1';
-
-function readStoredStarredIds(validIds: Set<string>): string[] {
-  if (typeof window === 'undefined') return [];
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    const seen = new Set<string>();
-    const result: string[] = [];
-    for (const item of parsed) {
-      if (typeof item === 'string' && validIds.has(item) && !seen.has(item)) {
-        seen.add(item);
-        result.push(item);
-      }
-    }
-    return result;
-  } catch {
-    return [];
-  }
-}
+import {
+  STARRED_STORAGE_KEY,
+  loadAndSeedStarredIds,
+  writeStoredStarredIds,
+} from '../utils/starredTransfer';
 
 export function useStarredQuestions(validIds: Set<string>) {
   const [starredIdList, setStarredIdList] = useState<string[]>(() =>
-    readStoredStarredIds(validIds)
+    loadAndSeedStarredIds(validIds, DEFAULT_STARRED_QUESTION_IDS)
   );
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(starredIdList));
-    } catch {
-      // Ignore storage quota or private browsing errors
-    }
+    writeStoredStarredIds(starredIdList);
   }, [starredIdList]);
 
   useEffect(() => {
     const handleStorage = (event: StorageEvent) => {
-      if (event.key === STORAGE_KEY) {
-        setStarredIdList(readStoredStarredIds(validIds));
+      if (event.key === STARRED_STORAGE_KEY) {
+        setStarredIdList(loadAndSeedStarredIds(validIds, DEFAULT_STARRED_QUESTION_IDS));
       }
     };
     window.addEventListener('storage', handleStorage);

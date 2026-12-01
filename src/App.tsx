@@ -86,6 +86,7 @@ export default function App() {
     selectedAnswers,
     selectAnswer,
     clearProgressForIds,
+    mergeAnswers,
   } = useAxisProgress(validQuestionIds);
 
   const initialNav = useMemo(() => getInitialNavState(), []);
@@ -337,6 +338,11 @@ export default function App() {
             onToggleStar={toggleStar}
             onRestoreStars={restoreStars}
             onClearAllStars={clearAllStars}
+            validQuestionIds={validQuestionIds}
+            onImportData={(ids, ans) => {
+              restoreStars(ids);
+              mergeAnswers(ans);
+            }}
             onBackToAxes={handleOpenOverview}
           />
         )}
