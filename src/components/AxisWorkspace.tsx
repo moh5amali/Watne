@@ -1,15 +1,20 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, Eye, EyeOff, Search, X } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, Search, Trash2, X } from 'lucide-react';
 import { AXES } from '../data/axes';
 import type { CycleSummary } from '../data/index';
-import type { AxisBankPartition, AxisId, DuplicateGroup } from '../types/question';
+import type { AxisBankPartition, AxisId, DuplicateGroup, OptionLetter } from '../types/question';
 import { normalizeArabicText } from '../utils/bankLogic';
+import { countAnsweredInIds } from '../utils/progressStorage';
 import { QuestionCard } from './QuestionCard';
 
 interface AxisWorkspaceProps {
   partition: AxisBankPartition;
   cycles: CycleSummary[];
   initialTab?: 'repeated' | 'unique';
+  selectedAnswers: Record<string, OptionLetter>;
+  onSelectAnswer: (questionId: string, option: OptionLetter) => void;
+  onClearProgress: (targetIds: string[]) => void;
+  onTabChange?: (tab: 'repeated' | 'unique') => void;
   starredSet: Set<string>;
   onToggleStar: (questionId: string, repeatGroup?: DuplicateGroup) => void;
   onBackToAxes: () => void;
@@ -22,6 +27,10 @@ export function AxisWorkspace({
   partition,
   cycles,
   initialTab = 'repeated',
+  selectedAnswers,
+  onSelectAnswer,
+  onClearProgress,
+  onTabChange,
   starredSet,
   onToggleStar,
   onBackToAxes,
@@ -31,7 +40,21 @@ export function AxisWorkspace({
   const [searchQuery, setSearchQuery] = useState('');
   const [cycleFilter, setCycleFilter] = useState<string>('all');
   const [revealAll, setRevealAll] = useState(false);
+  const [confirmClearProgress, setConfirmClearProgress] = useState(false);
   const [visibleCount, setVisibleCount] = useState(PAGE_BATCH_SIZE);
+
+  const axisAnswerIds = useMemo(
+    () => [
+      ...partition.repeatedGroups.map((grp) => grp.canonicalQuestion.id),
+      ...partition.uniqueQuestions.map((q) => q.id),
+    ],
+    [partition]
+  );
+
+  const axisAnsweredCount = useMemo(
+    () => countAnsweredInIds(selectedAnswers, axisAnswerIds),
+    [selectedAnswers, axisAnswerIds]
+  );
 
   const normalizedQuery = useMemo(() => normalizeArabicText(searchQuery), [searchQuery]);
 
@@ -67,6 +90,7 @@ export function AxisWorkspace({
   const handleTabChange = (tab: 'repeated' | 'unique') => {
     setActiveTab(tab);
     setVisibleCount(PAGE_BATCH_SIZE);
+    onTabChange?.(tab);
   };
 
   const handleResetFilters = () => {
@@ -97,6 +121,7 @@ export function AxisWorkspace({
               value={partition.axis.id}
               onChange={(e) => {
                 onChangeAxis(e.target.value as AxisId);
+                setConfirmClearProgress(false);
                 setVisibleCount(PAGE_BATCH_SIZE);
               }}
               className="rounded-lg border border-[#aeb9b4] bg-[#f8faf9] px-3 py-1.5 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-700"
@@ -126,6 +151,11 @@ export function AxisWorkspace({
             <span>
               غير المتشابهة وغير المكررة:{' '}
               <strong className="text-slate-950">{partition.uniqueQuestions.length}</strong> سؤالاً
+            </span>
+            <span aria-hidden="true" className="text-slate-400">·</span>
+            <span>
+              المحـلول:{' '}
+              <strong className="text-teal-800">{axisAnsweredCount}</strong> / {axisAnswerIds.length}
             </span>
           </div>
         </div>
@@ -238,6 +268,8 @@ export function AxisWorkspace({
                   index={idx}
                   repeatGroup={grp}
                   forceShowSolution={revealAll}
+                  selectedOption={selectedAnswers[grp.canonicalQuestion.id] ?? null}
+                  onSelectOption={(letter) => onSelectAnswer(grp.canonicalQuestion.id, letter)}
                   isStarred={grp.occurrences.some((o) => starredSet.has(o.id))}
                   onToggleStar={() => onToggleStar(grp.canonicalQuestion.id, grp)}
                 />
@@ -248,6 +280,8 @@ export function AxisWorkspace({
                   question={q}
                   index={idx}
                   forceShowSolution={revealAll}
+                  selectedOption={selectedAnswers[q.id] ?? null}
+                  onSelectOption={(letter) => onSelectAnswer(q.id, letter)}
                   isStarred={starredSet.has(q.id)}
                   onToggleStar={() => onToggleStar(q.id)}
                 />
@@ -275,28 +309,90 @@ export function AxisWorkspace({
         </div>
       )}
 
-      <button
-        type="button"
-        onClick={() => setRevealAll((prev) => !prev)}
-        aria-pressed={revealAll}
-        className={`fixed bottom-5 left-5 z-40 inline-flex items-center gap-2 px-4 py-3 rounded-xl text-sm font-extrabold border-2 shadow-lg transition-colors cursor-pointer whitespace-nowrap ${
-          revealAll
-            ? 'border-emerald-800 bg-emerald-600 text-white hover:bg-emerald-700'
-            : 'border-teal-800 bg-teal-700 text-white hover:bg-teal-800'
-        }`}
-      >
-        {revealAll ? (
-          <>
-            <EyeOff className="w-4 h-4" aria-hidden="true" />
-            <span>إخفاء جميع الحلول</span>
-          </>
-        ) : (
-          <>
-            <Eye className="w-4 h-4" aria-hidden="true" />
-            <span>إظهار جميع الحلول</span>
-          </>
+      <div className="fixed bottom-5 left-5 z-40 max-w-[calc(100vw-2rem)] flex flex-col items-end gap-2">
+        {confirmClearProgress && axisAnsweredCount > 0 && (
+          <div
+            role="alertdialog"
+            aria-label="تأكيد حذف التقدم"
+            className="flex flex-wrap items-center gap-2 rounded-xl border-2 border-rose-500 bg-[#f4f6f5] px-3.5 py-2.5 text-xs shadow-xl"
+          >
+            <span className="font-bold text-rose-950">
+              حذف التقدم المحفوظ ({axisAnsweredCount}) في هذا المحور؟
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                onClearProgress(axisAnswerIds);
+                setConfirmClearProgress(false);
+              }}
+              className="px-3 py-1.5 rounded-lg bg-rose-700 text-white font-bold hover:bg-rose-800 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              تأكيد الحذف
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmClearProgress(false)}
+              className="px-3 py-1.5 rounded-lg border border-[#aeb9b4] bg-white text-slate-800 font-semibold hover:bg-slate-100 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              إلغاء
+            </button>
+          </div>
         )}
-      </button>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (axisAnsweredCount === 0) return;
+              setConfirmClearProgress((prev) => !prev);
+            }}
+            disabled={axisAnsweredCount === 0}
+            aria-label={
+              axisAnsweredCount > 0
+                ? `حذف التقدم المحفوظ في هذا المحور (${axisAnsweredCount})`
+                : 'حذف التقدم — لا توجد إجابات محفوظة في هذا المحور'
+            }
+            title={
+              axisAnsweredCount > 0
+                ? 'حذف الإجابات المحفوظة في هذا المحور'
+                : 'لا يوجد تقدم محفوظ في هذا المحور بعد'
+            }
+            className={`inline-flex items-center gap-2 px-4 py-3 rounded-xl text-sm font-extrabold border-2 shadow-lg transition-colors whitespace-nowrap ${
+              axisAnsweredCount > 0
+                ? 'border-rose-700 bg-[#f4f6f5] text-rose-800 hover:bg-rose-700 hover:text-white cursor-pointer'
+                : 'border-[#aeb9b4] bg-[#eef2ef] text-slate-500 cursor-not-allowed'
+            }`}
+          >
+            <Trash2 className="w-4 h-4" aria-hidden="true" />
+            <span>
+              حذف التقدم{axisAnsweredCount > 0 ? ` (${axisAnsweredCount})` : ''}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setRevealAll((prev) => !prev)}
+            aria-pressed={revealAll}
+            className={`inline-flex items-center gap-2 px-4 py-3 rounded-xl text-sm font-extrabold border-2 shadow-lg transition-colors cursor-pointer whitespace-nowrap ${
+              revealAll
+                ? 'border-emerald-800 bg-emerald-600 text-white hover:bg-emerald-700'
+                : 'border-teal-800 bg-teal-700 text-white hover:bg-teal-800'
+            }`}
+          >
+            {revealAll ? (
+              <>
+                <EyeOff className="w-4 h-4" aria-hidden="true" />
+                <span>إخفاء جميع الحلول</span>
+              </>
+            ) : (
+              <>
+                <Eye className="w-4 h-4" aria-hidden="true" />
+                <span>إظهار جميع الحلول</span>
+              </>
+            )}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

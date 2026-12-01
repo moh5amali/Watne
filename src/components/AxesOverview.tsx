@@ -1,13 +1,15 @@
 import { ArrowLeft, Play } from 'lucide-react';
 import { AXES } from '../data/axes';
 import type { CycleSummary } from '../data/index';
-import type { AxisBankPartition, AxisId } from '../types/question';
+import type { AxisBankPartition, AxisId, OptionLetter } from '../types/question';
+import { countAnsweredInIds } from '../utils/progressStorage';
 
 interface AxesOverviewProps {
   partitions: Record<AxisId, AxisBankPartition>;
   cycles: CycleSummary[];
   totalQuestions: number;
   gradableQuestions: number;
+  selectedAnswers: Record<string, OptionLetter>;
   onSelectAxis: (axisId: AxisId, initialTab?: 'repeated' | 'unique') => void;
   onStartExam: () => void;
 }
@@ -17,6 +19,7 @@ export function AxesOverview({
   cycles,
   totalQuestions,
   gradableQuestions,
+  selectedAnswers,
   onSelectAxis,
   onStartExam,
 }: AxesOverviewProps) {
@@ -87,6 +90,11 @@ export function AxesOverview({
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {AXES.map((axis, idx) => {
             const part = partitions[axis.id];
+            const cardTotal = part.repeatedGroups.length + part.uniqueQuestions.length;
+            const answeredCount = countAnsweredInIds(selectedAnswers, [
+              ...part.repeatedGroups.map((g) => g.canonicalQuestion.id),
+              ...part.uniqueQuestions.map((q) => q.id),
+            ]);
             return (
               <button
                 key={axis.id}
@@ -115,6 +123,14 @@ export function AxesOverview({
                     <span>{part.repeatedGroups.length} متكرر ({part.repeatedTotalQuestions})</span>
                     <span className="mx-1.5 text-slate-300">·</span>
                     <span>{part.uniqueQuestions.length} فريد</span>
+                    {answeredCount > 0 && (
+                      <>
+                        <span className="mx-1.5 text-slate-300">·</span>
+                        <span className="font-bold text-teal-800">
+                          محلول {answeredCount}/{cardTotal}
+                        </span>
+                      </>
+                    )}
                   </div>
                   <span className="inline-flex items-center gap-1 text-xs font-bold text-teal-700 group-hover:translate-x-[-2px] transition-transform shrink-0 whitespace-nowrap">
                     <span>فتح المحور</span>

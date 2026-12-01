@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Menu, Play, Star, X } from 'lucide-react';
 import { AxesOverview } from './components/AxesOverview';
 import { AxisWorkspace } from './components/AxisWorkspace';
@@ -6,19 +6,40 @@ import { ExamSimulator } from './components/ExamSimulator';
 import { StarredWorkspace } from './components/StarredWorkspace';
 import { AXES } from './data/axes';
 import { ALL_QUESTIONS, CYCLES, GRADABLE_QUESTIONS } from './data/index';
+import { useAxisProgress } from './hooks/useAxisProgress';
 import { useStarredQuestions } from './hooks/useStarredQuestions';
 import type { AxisId } from './types/question';
 import { buildFullBankPartitions } from './utils/bankLogic';
+import { readStoredNavState, writeStoredNavState } from './utils/progressStorage';
 
 type ActiveView = 'overview' | 'axis' | 'starred' | 'exam';
 
-function getInitialView(): ActiveView {
-  if (typeof window === 'undefined') return 'overview';
-  const params = new URLSearchParams(window.location.search);
-  if (params.get('autostart') === '1' || params.get('view') === 'exam') {
-    return 'exam';
+const VALID_AXIS_IDS = new Set<string>(AXES.map((a) => a.id));
+
+function getInitialNavState(): {
+  view: ActiveView;
+  selectedAxisId: AxisId;
+  axisTab: 'repeated' | 'unique';
+} {
+  if (typeof window !== 'undefined') {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('autostart') === '1' || params.get('view') === 'exam') {
+      return {
+        view: 'exam',
+        selectedAxisId: 'pediatric_prev',
+        axisTab: 'repeated',
+      };
+    }
+    const stored = readStoredNavState(VALID_AXIS_IDS);
+    if (stored) {
+      return stored;
+    }
   }
-  return 'overview';
+  return {
+    view: 'overview',
+    selectedAxisId: 'pediatric_prev',
+    axisTab: 'repeated',
+  };
 }
 
 export default function App() {
@@ -61,11 +82,29 @@ export default function App() {
     return count;
   }, [starredIdList, groupByOccurrenceId]);
 
-  const [view, setView] = useState<ActiveView>(getInitialView);
-  const [selectedAxisId, setSelectedAxisId] = useState<AxisId>('pediatric_prev');
-  const [axisInitialTab, setAxisInitialTab] = useState<'repeated' | 'unique'>('repeated');
+  const {
+    selectedAnswers,
+    selectAnswer,
+    clearProgressForIds,
+  } = useAxisProgress(validQuestionIds);
+
+  const initialNav = useMemo(() => getInitialNavState(), []);
+  const [view, setView] = useState<ActiveView>(initialNav.view);
+  const [selectedAxisId, setSelectedAxisId] = useState<AxisId>(initialNav.selectedAxisId);
+  const [axisInitialTab, setAxisInitialTab] = useState<'repeated' | 'unique'>(
+    initialNav.axisTab
+  );
   const [axisSessionKey, setAxisSessionKey] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (view === 'exam') return;
+    writeStoredNavState({
+      view,
+      selectedAxisId,
+      axisTab: axisInitialTab,
+    });
+  }, [view, selectedAxisId, axisInitialTab]);
 
   const handleOpenOverview = () => {
     setView('overview');
@@ -261,6 +300,7 @@ export default function App() {
             cycles={CYCLES}
             totalQuestions={ALL_QUESTIONS.length}
             gradableQuestions={GRADABLE_QUESTIONS.length}
+            selectedAnswers={selectedAnswers}
             onSelectAxis={handleSelectAxis}
             onStartExam={handleStartExam}
           />
@@ -272,6 +312,10 @@ export default function App() {
             partition={partitions[selectedAxisId]}
             cycles={CYCLES}
             initialTab={axisInitialTab}
+            selectedAnswers={selectedAnswers}
+            onSelectAnswer={selectAnswer}
+            onClearProgress={clearProgressForIds}
+            onTabChange={setAxisInitialTab}
             starredSet={starredSet}
             onToggleStar={toggleStar}
             onBackToAxes={handleOpenOverview}
@@ -287,6 +331,9 @@ export default function App() {
             partitions={partitions}
             cycles={CYCLES}
             starredIdList={starredIdList}
+            selectedAnswers={selectedAnswers}
+            onSelectAnswer={selectAnswer}
+            onClearProgress={clearProgressForIds}
             onToggleStar={toggleStar}
             onRestoreStars={restoreStars}
             onClearAllStars={clearAllStars}

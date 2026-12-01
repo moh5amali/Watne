@@ -15,9 +15,11 @@ import type {
   AxisBankPartition,
   AxisId,
   DuplicateGroup,
+  OptionLetter,
   Question,
 } from '../types/question';
 import { normalizeArabicText } from '../utils/bankLogic';
+import { countAnsweredInIds } from '../utils/progressStorage';
 import { QuestionCard } from './QuestionCard';
 
 interface StarredWorkspaceProps {
@@ -25,6 +27,9 @@ interface StarredWorkspaceProps {
   partitions: Record<AxisId, AxisBankPartition>;
   cycles: CycleSummary[];
   starredIdList: string[];
+  selectedAnswers: Record<string, OptionLetter>;
+  onSelectAnswer: (questionId: string, option: OptionLetter) => void;
+  onClearProgress: (targetIds: string[]) => void;
   onToggleStar: (questionId: string, repeatGroup?: DuplicateGroup) => void;
   onRestoreStars: (ids: string[]) => void;
   onClearAllStars: () => void;
@@ -45,6 +50,9 @@ export function StarredWorkspace({
   partitions,
   cycles,
   starredIdList,
+  selectedAnswers,
+  onSelectAnswer,
+  onClearProgress,
   onToggleStar,
   onRestoreStars,
   onClearAllStars,
@@ -56,6 +64,7 @@ export function StarredWorkspace({
   const [revealAll, setRevealAll] = useState(false);
   const [visibleCount, setVisibleCount] = useState(PAGE_BATCH_SIZE);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
+  const [confirmClearProgress, setConfirmClearProgress] = useState(false);
   const [lastRemoved, setLastRemoved] = useState<{
     ids: string[];
     previewText: string;
@@ -164,6 +173,19 @@ export function StarredWorkspace({
       );
     });
   }, [starredEntries, effectiveAxisFilter, cycleFilter, normalizedQuery]);
+
+  const starredAnswerIds = useMemo(
+    () =>
+      starredEntries.map((entry) =>
+        entry.repeatGroup ? entry.repeatGroup.canonicalQuestion.id : entry.question.id
+      ),
+    [starredEntries]
+  );
+
+  const starredAnsweredCount = useMemo(
+    () => countAnsweredInIds(selectedAnswers, starredAnswerIds),
+    [selectedAnswers, starredAnswerIds]
+  );
 
   const handleUnstar = (entry: StarredEntry) => {
     const activeRemovedIds = entry.removedIds.filter((id) => starredIdList.includes(id));
@@ -433,18 +455,25 @@ export function StarredWorkspace({
         </div>
       ) : (
         <div className="space-y-4">
-          {filteredEntries.slice(0, visibleCount).map((entry, idx) => (
-            <QuestionCard
-              key={entry.key}
-              question={entry.question}
-              index={idx}
-              repeatGroup={entry.repeatGroup}
-              forceShowSolution={revealAll}
-              isStarred={true}
-              onToggleStar={() => handleUnstar(entry)}
-              showAxisInMeta={true}
-            />
-          ))}
+          {filteredEntries.slice(0, visibleCount).map((entry, idx) => {
+            const answerKey = entry.repeatGroup
+              ? entry.repeatGroup.canonicalQuestion.id
+              : entry.question.id;
+            return (
+              <QuestionCard
+                key={entry.key}
+                question={entry.question}
+                index={idx}
+                repeatGroup={entry.repeatGroup}
+                forceShowSolution={revealAll}
+                selectedOption={selectedAnswers[answerKey] ?? null}
+                onSelectOption={(letter) => onSelectAnswer(answerKey, letter)}
+                isStarred={true}
+                onToggleStar={() => handleUnstar(entry)}
+                showAxisInMeta={true}
+              />
+            );
+          })}
 
           {visibleCount < filteredEntries.length && (
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
@@ -469,28 +498,85 @@ export function StarredWorkspace({
       )}
 
       {filteredEntries.length > 0 && (
-        <button
-          type="button"
-          onClick={() => setRevealAll((prev) => !prev)}
-          aria-pressed={revealAll}
-          className={`fixed bottom-5 left-5 z-40 inline-flex items-center gap-2 px-4 py-3 rounded-xl text-sm font-extrabold border-2 shadow-lg transition-colors cursor-pointer whitespace-nowrap ${
-            revealAll
-              ? 'border-emerald-800 bg-emerald-600 text-white hover:bg-emerald-700'
-              : 'border-teal-800 bg-teal-700 text-white hover:bg-teal-800'
-          }`}
-        >
-          {revealAll ? (
-            <>
-              <EyeOff className="w-4 h-4" aria-hidden="true" />
-              <span>إخفاء جميع الحلول</span>
-            </>
-          ) : (
-            <>
-              <Eye className="w-4 h-4" aria-hidden="true" />
-              <span>إظهار جميع الحلول</span>
-            </>
+        <div className="fixed bottom-5 left-5 z-40 max-w-[calc(100vw-2rem)] flex flex-col items-end gap-2">
+          {confirmClearProgress && starredAnsweredCount > 0 && (
+            <div
+              role="alertdialog"
+              aria-label="تأكيد حذف التقدم"
+              className="flex flex-wrap items-center gap-2 rounded-xl border-2 border-rose-500 bg-[#f4f6f5] px-3.5 py-2.5 text-xs shadow-xl"
+            >
+              <span className="font-bold text-rose-950">
+                حذف التقدم المحفوظ ({starredAnsweredCount}) للأسئلة المميزة؟
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  onClearProgress(starredAnswerIds);
+                  setConfirmClearProgress(false);
+                }}
+                className="px-3 py-1.5 rounded-lg bg-rose-700 text-white font-bold hover:bg-rose-800 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                تأكيد الحذف
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmClearProgress(false)}
+                className="px-3 py-1.5 rounded-lg border border-[#aeb9b4] bg-white text-slate-800 font-semibold hover:bg-slate-100 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                إلغاء
+              </button>
+            </div>
           )}
-        </button>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                if (starredAnsweredCount === 0) return;
+                setConfirmClearProgress((prev) => !prev);
+              }}
+              disabled={starredAnsweredCount === 0}
+              aria-label={
+                starredAnsweredCount > 0
+                  ? `حذف التقدم المحفوظ (${starredAnsweredCount})`
+                  : 'حذف التقدم — لا توجد إجابات محفوظة'
+              }
+              className={`inline-flex items-center gap-2 px-4 py-3 rounded-xl text-sm font-extrabold border-2 shadow-lg transition-colors whitespace-nowrap ${
+                starredAnsweredCount > 0
+                  ? 'border-rose-700 bg-[#f4f6f5] text-rose-800 hover:bg-rose-700 hover:text-white cursor-pointer'
+                  : 'border-[#aeb9b4] bg-[#eef2ef] text-slate-500 cursor-not-allowed'
+              }`}
+            >
+              <Trash2 className="w-4 h-4" aria-hidden="true" />
+              <span>
+                حذف التقدم{starredAnsweredCount > 0 ? ` (${starredAnsweredCount})` : ''}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setRevealAll((prev) => !prev)}
+              aria-pressed={revealAll}
+              className={`inline-flex items-center gap-2 px-4 py-3 rounded-xl text-sm font-extrabold border-2 shadow-lg transition-colors cursor-pointer whitespace-nowrap ${
+                revealAll
+                  ? 'border-emerald-800 bg-emerald-600 text-white hover:bg-emerald-700'
+                  : 'border-teal-800 bg-teal-700 text-white hover:bg-teal-800'
+              }`}
+            >
+              {revealAll ? (
+                <>
+                  <EyeOff className="w-4 h-4" aria-hidden="true" />
+                  <span>إخفاء جميع الحلول</span>
+                </>
+              ) : (
+                <>
+                  <Eye className="w-4 h-4" aria-hidden="true" />
+                  <span>إظهار جميع الحلول</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );

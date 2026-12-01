@@ -9,6 +9,8 @@ interface QuestionCardProps {
   index: number;
   repeatGroup?: DuplicateGroup;
   forceShowSolution?: boolean;
+  selectedOption?: OptionLetter | null;
+  onSelectOption?: (letter: OptionLetter) => void;
   isStarred?: boolean;
   onToggleStar?: () => void;
   showAxisInMeta?: boolean;
@@ -19,21 +21,30 @@ export function QuestionCard({
   index,
   repeatGroup,
   forceShowSolution = false,
+  selectedOption: controlledSelectedOption,
+  onSelectOption,
   isStarred = false,
   onToggleStar,
   showAxisInMeta = false,
 }: QuestionCardProps) {
-  const [selectedOption, setSelectedOption] = useState<OptionLetter | null>(null);
+  const [localSelectedOption, setLocalSelectedOption] = useState<OptionLetter | null>(null);
   const [showVariants, setShowVariants] = useState(false);
   const [modalPayload, setModalPayload] = useState<{
     questionText: string;
     items: ExplanationItem[];
   } | null>(null);
 
+  const selectedOption =
+    controlledSelectedOption !== undefined ? controlledSelectedOption : localSelectedOption;
+
   const isRevealed = forceShowSolution;
 
   const handleSelectOption = (letter: OptionLetter) => {
-    setSelectedOption(letter);
+    if (onSelectOption) {
+      onSelectOption(letter);
+    } else {
+      setLocalSelectedOption(letter);
+    }
   };
 
   const cardExplanations: ExplanationItem[] = repeatGroup
