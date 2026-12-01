@@ -29,6 +29,37 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
+
+          // Create 404.html fallback and sync a lean static bundle to docs/
+          const distIndex = path.join(distDir, 'index.html');
+          if (fs.existsSync(distIndex)) {
+            fs.copyFileSync(distIndex, path.join(distDir, '404.html'));
+
+            const docsDir = path.resolve(rootDir, 'docs');
+            fs.rmSync(docsDir, {recursive: true, force: true});
+            fs.mkdirSync(docsDir, {recursive: true});
+
+            for (const fileName of ['index.html', '404.html', '.nojekyll', '.htaccess', '_redirects']) {
+              const srcFile = path.join(distDir, fileName);
+              if (fs.existsSync(srcFile)) {
+                fs.copyFileSync(srcFile, path.join(docsDir, fileName));
+              }
+            }
+
+            const builtAssetsDir = path.join(distDir, 'assets');
+            if (fs.existsSync(builtAssetsDir)) {
+              const docsAssetsDir = path.join(docsDir, 'assets');
+              fs.mkdirSync(docsAssetsDir, {recursive: true});
+              for (const entry of fs.readdirSync(builtAssetsDir, {withFileTypes: true})) {
+                if (entry.isFile()) {
+                  fs.copyFileSync(
+                    path.join(builtAssetsDir, entry.name),
+                    path.join(docsAssetsDir, entry.name)
+                  );
+                }
+              }
+            }
+          }
         },
       },
     ],
